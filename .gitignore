@@ -7,3 +7,9 @@ secrets/
 backups/
 node_modules/
 *.log
+
+.env
+**/.env
+telegram/offset.json
+backups/
+*.dump
