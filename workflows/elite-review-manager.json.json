@@ -1,0 +1,261 @@
+{
+  "name": "ELITE DETAILING — Review Manager",
+  "nodes": [
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "sessionId"
+            },
+            {
+              "name": "command"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        0
+      ],
+      "id": "39d6c85c-57f3-480a-9b9c-915dc2925741",
+      "name": "When Executed by Another Workflow"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst input = $input.first().json;\n\nconst sessionId = String(\n  input.sessionId ?? ''\n).trim();\n\nconst command = String(\n  input.command ?? ''\n).trim();\n\nconst match = command.match(\n  /^\\/review\\s+(\\d{1,18})\\s+([1-5])(?:\\s+([\\s\\S]*))?$/\n);\n\nif (!sessionId) {\n  throw new Error('Missing session ID');\n}\n\nif (!match) {\n  return [{\n    json: {\n      valid: false,\n      message: 'Используйте: /review НОМЕР_ЗАЯВКИ ОЦЕНКА КОММЕНТАРИЙ'\n    }\n  }];\n}\n\nreturn [{\n  json: {\n    valid: true,\n    sessionId,\n    leadId: match[1],\n    rating: Number(match[2]),\n    comment: String(match[3] ?? '')\n      .trim()\n      .slice(0, 2000)\n  }\n}];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        0
+      ],
+      "id": "5ba67880-371b-4bfa-9ec6-a12b41729758",
+      "name": "Validate Review"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "f3dcfeb7-897b-4d34-812e-cd508a8b4772",
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        448,
+        0
+      ],
+      "id": "0e844d76-835b-4da3-82a1-69fe36a7545e",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "ce219130-06d2-45ea-8aa2-9449cc57610b",
+              "name": "success",
+              "value": false,
+              "type": "boolean"
+            },
+            {
+              "id": "876b39fe-531d-422f-a991-8c3b953d23f7",
+              "name": "message",
+              "value": "={{ $json.message }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        656,
+        80
+      ],
+      "id": "1008c89e-552c-4d39-a08e-55df2ad071e2",
+      "name": "Invalid Review Result"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "\nWITH saved AS (\n    INSERT INTO elite_reviews (\n        customer_id,\n        lead_id,\n        rating,\n        comment\n    )\n\n    SELECT\n        c.id,\n        l.id,\n        $3::integer,\n        NULLIF($4, '')\n\n    FROM elite_leads l\n\n    JOIN elite_customers c\n        ON c.id = l.customer_id\n\n    WHERE c.session_id = $1\n\n      AND l.id = $2::bigint\n\n      AND l.status IN ('completed', 'paid')\n\n    ON CONFLICT (lead_id) DO NOTHING\n\n    RETURNING *\n)\n\nSELECT\n    EXISTS (\n        SELECT 1 FROM saved\n    ) AS success,\n\n    (\n        SELECT id FROM saved\n    ) AS review_id,\n\n    (\n        SELECT rating FROM saved\n    ) AS rating,\n\n    (\n        SELECT lead_id FROM saved\n    ) AS lead_id,\n\n    CASE\n        WHEN EXISTS (SELECT 1 FROM saved)\n        THEN 'Спасибо! Ваш отзыв сохранён.'\n        ELSE 'Не удалось сохранить отзыв: заявка недоступна или уже оценена.'\n    END AS message;\n",
+        "options": {
+          "queryReplacement": "={{ [   $json.sessionId,   $json.leadId,   $json.rating,   $json.comment ] }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.7,
+      "position": [
+        672,
+        -80
+      ],
+      "id": "454938a1-643b-48d9-bd53-75997602a1d9",
+      "name": "Save Review",
+      "credentials": {
+        "postgres": {
+          "id": "qxEXMyuVQ82u8Xrj",
+          "name": "ELITE PostgreSQL"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "2cdfba07-e36c-44ec-aeee-51df11d95e47",
+              "leftValue": "={{ $json.success === true && Number($json.rating) <= 2 }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        896,
+        -80
+      ],
+      "id": "5fc3b6b8-715a-42ac-95c2-a2f2b6044627",
+      "name": "Negative Review?"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "\nWITH flagged AS (\n    UPDATE elite_leads\n\n    SET\n        needs_manager = TRUE,\n        manager_reason = 'Получен негативный отзыв',\n        updated_at = NOW()\n\n    WHERE id = $1::bigint\n\n    RETURNING id, customer_id\n),\n\nqueued AS (\n    INSERT INTO elite_notifications (\n        customer_id,\n        lead_id,\n        notification_type,\n        dedup_key,\n        chat_id,\n        message,\n        scheduled_at\n    )\n\n    SELECT\n        f.customer_id,\n        f.id,\n        'negative_review',\n        'negative-review:' || r.id::text,\n        $2::text,\n\n        CONCAT(\n            'НЕГАТИВНЫЙ ОТЗЫВ',\n            CHR(10), CHR(10),\n\n            'Заявка: #', f.id, CHR(10),\n            'Клиент: ',\n            COALESCE(c.full_name, 'Не указано'),\n            CHR(10),\n\n            'Оценка: ', r.rating, '/5',\n            CHR(10),\n\n            'Комментарий: ',\n            COALESCE(r.comment, 'Без комментария'),\n            CHR(10), CHR(10),\n\n            'Необходимо связаться с клиентом.'\n        ),\n\n        NOW()\n\n    FROM flagged f\n\n    JOIN elite_reviews r\n        ON r.lead_id = f.id\n\n    JOIN elite_customers c\n        ON c.id = f.customer_id\n\n    ON CONFLICT (dedup_key) DO NOTHING\n\n    RETURNING id\n)\n\nSELECT\n    TRUE AS success,\n    'Спасибо за отзыв. Мы передали информацию администратору.'\n        AS message;\n",
+        "options": {
+          "queryReplacement": "={{ [   $json.lead_id,   '2105528571' ] }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.7,
+      "position": [
+        1104,
+        -160
+      ],
+      "id": "e35a9e5f-7197-493e-ade4-55f1ef6e7ab9",
+      "name": "Queue Manager Alert",
+      "credentials": {
+        "postgres": {
+          "id": "qxEXMyuVQ82u8Xrj",
+          "name": "ELITE PostgreSQL"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Validate Review",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Review": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Save Review",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Invalid Review Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Review": {
+      "main": [
+        [
+          {
+            "node": "Negative Review?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Negative Review?": {
+      "main": [
+        [
+          {
+            "node": "Queue Manager Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "40d7fb93-a414-47b0-879d-71d83b473e3b",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "d5a2651a2a0824d56fdd5e317080ab80371f6204f31f249457e6f6ba2258d0d3"
+  },
+  "nodeGroups": [],
+  "id": "IBPO8TWqHj8Wx1qU",
+  "tags": []
+}

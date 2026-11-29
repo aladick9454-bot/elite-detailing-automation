@@ -1,0 +1,77 @@
+{
+  "name": "ELITE DETAILING — Marketing Consent",
+  "nodes": [
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "sessionId"
+            },
+            {
+              "name": "command"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        0
+      ],
+      "id": "4fc77dda-75b2-4e98-85d7-e036831ef4bd",
+      "name": "Update Marketing Consent"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "\nWITH updated AS (\n    UPDATE elite_customers\n\n    SET\n        marketing_consent = ($2 = '/subscribe'),\n\n        marketing_consent_at = NOW()\n\n    WHERE session_id = $1\n\n      AND $2 IN ('/subscribe', '/stop')\n\n    RETURNING id, marketing_consent\n),\n\ncancelled AS (\n    UPDATE elite_notifications n\n\n    SET status = 'cancelled'\n\n    FROM updated u\n\n    WHERE n.customer_id = u.id\n\n      AND u.marketing_consent = FALSE\n\n      AND n.notification_type = 'reactivation'\n\n      AND n.status IN ('pending', 'failed')\n\n    RETURNING n.id\n)\n\nSELECT\n    EXISTS (\n        SELECT 1 FROM updated\n    ) AS success,\n\n    CASE\n        WHEN NOT EXISTS (SELECT 1 FROM updated)\n        THEN 'Команда не выполнена.'\n\n        WHEN $2 = '/subscribe'\n        THEN 'Вы подписались на предложения ELITE DETAILING. Для отказа отправьте /stop.'\n\n        ELSE 'Вы отписались от рекламных сообщений. Напоминания о действующих записях сохраняются.'\n    END AS message;\n",
+        "options": {
+          "queryReplacement": "={{ [   $json.sessionId,   String($json.command ?? '').trim().toLowerCase() ] }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.7,
+      "position": [
+        224,
+        0
+      ],
+      "id": "d34f6148-5ee6-48ac-a1b2-8ebbe905a9ae",
+      "name": "Update Marketing Consent1",
+      "credentials": {
+        "postgres": {
+          "id": "qxEXMyuVQ82u8Xrj",
+          "name": "ELITE PostgreSQL"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Update Marketing Consent": {
+      "main": [
+        [
+          {
+            "node": "Update Marketing Consent1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "3a4273d8-d9f7-4777-89f1-2067f47d84c2",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "d5a2651a2a0824d56fdd5e317080ab80371f6204f31f249457e6f6ba2258d0d3"
+  },
+  "nodeGroups": [],
+  "id": "0NtihpOo6zYuJORn",
+  "tags": []
+}

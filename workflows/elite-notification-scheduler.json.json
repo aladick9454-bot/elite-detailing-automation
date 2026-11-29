@@ -1,0 +1,375 @@
+{
+  "name": "ELITE DETAILING — Notification Scheduler",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        0
+      ],
+      "id": "f2914cea-f3ea-4d29-85c5-f767fe6f125f",
+      "name": "Schedule Trigger"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "\nWITH generated AS (\n    INSERT INTO elite_notifications (\n        customer_id,\n        booking_id,\n        notification_type,\n        dedup_key,\n        chat_id,\n        message,\n        scheduled_at,\n        expires_at\n    )\n\n    SELECT\n        c.id,\n        b.id,\n        r.kind,\n\n        b.id::text || ':' ||\n        EXTRACT(EPOCH FROM b.start_at)::text ||\n        ':' || r.kind,\n\n        c.chat_id,\n\n        CONCAT(\n            'Здравствуйте, ',\n            COALESCE(c.full_name, 'уважаемый клиент'),\n            '!', CHR(10), CHR(10),\n\n            'Напоминаем о вашей записи в ELITE DETAILING.',\n            CHR(10), CHR(10),\n\n            'Услуга: ', b.service, CHR(10),\n\n            'Дата и время: ',\n            TO_CHAR(\n                b.start_at AT TIME ZONE 'Asia/Novosibirsk',\n                'DD.MM.YYYY HH24:MI'\n            ),\n\n            CHR(10), CHR(10),\n\n            'До встречи! Если ваши планы изменились, ',\n            'напишите нам.'\n        ),\n\n        b.start_at - r.delay,\n\n        CASE\n            WHEN r.kind = 'reminder_24h'\n            THEN b.start_at - INTERVAL '2 hours'\n            ELSE b.start_at\n        END\n\n    FROM elite_bookings b\n\n    JOIN elite_customers c\n        ON c.session_id = b.session_id\n\n    CROSS JOIN (\n        VALUES\n            ('reminder_24h', INTERVAL '24 hours'),\n            ('reminder_2h', INTERVAL '2 hours')\n    ) AS r(kind, delay)\n\n    WHERE b.status = 'confirmed'\n\n      AND b.start_at > NOW()\n\n      AND b.start_at <= NOW() + INTERVAL '48 hours'\n\n      AND c.channel = 'telegram'\n\n      AND NULLIF(c.chat_id, '') IS NOT NULL\n\n      AND b.start_at - r.delay >=\n          NOW() - INTERVAL '5 minutes'\n\n    ON CONFLICT (dedup_key) DO NOTHING\n\n    RETURNING id\n)\n\nSELECT COUNT(*) AS generated_count\nFROM generated;\n",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.7,
+      "position": [
+        224,
+        0
+      ],
+      "id": "3443316e-07ce-4e16-8ed1-501716d1a7aa",
+      "name": "Generate Booking Reminders",
+      "credentials": {
+        "postgres": {
+          "id": "qxEXMyuVQ82u8Xrj",
+          "name": "ELITE PostgreSQL"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "\nWITH generated AS (\n    INSERT INTO elite_notifications (\n        customer_id,\n        lead_id,\n        notification_type,\n        dedup_key,\n        chat_id,\n        message,\n        scheduled_at,\n        expires_at\n    )\n\n    SELECT\n        c.id,\n        l.id,\n        'review_request',\n        'review:' || l.id::text,\n        c.chat_id,\n\n        CONCAT(\n            'Здравствуйте, ',\n            COALESCE(c.full_name, 'уважаемый клиент'),\n            '!', CHR(10), CHR(10),\n\n            'Спасибо, что выбрали ELITE DETAILING!',\n            CHR(10), CHR(10),\n\n            'Как вы оцениваете качество обслуживания?',\n            CHR(10),\n\n            '5 — Отлично', CHR(10),\n            '4 — Хорошо', CHR(10),\n            '3 — Удовлетворительно', CHR(10),\n            '2 — Плохо', CHR(10),\n            '1 — Очень плохо', CHR(10), CHR(10),\n\n            'Для оценки отправьте команду:',\n            CHR(10),\n\n            '/review ', l.id, ' 5',\n            CHR(10), CHR(10),\n\n            'Замените 5 на вашу оценку. ',\n            'После оценки можно добавить комментарий.'\n        ),\n\n        l.completed_at + INTERVAL '2 hours',\n\n        l.completed_at + INTERVAL '7 days'\n\n    FROM elite_leads l\n\n    JOIN elite_customers c\n        ON c.id = l.customer_id\n\n    WHERE l.status IN ('completed', 'paid')\n\n      AND l.completed_at IS NOT NULL\n\n      AND l.completed_at >\n          NOW() - INTERVAL '7 days'\n\n      AND c.channel = 'telegram'\n\n      AND NULLIF(c.chat_id, '') IS NOT NULL\n\n    ON CONFLICT (dedup_key) DO NOTHING\n\n    RETURNING id\n)\n\nSELECT COUNT(*) AS generated_count\nFROM generated;\n",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.7,
+      "position": [
+        448,
+        0
+      ],
+      "id": "3785f8e4-d67c-487d-8c37-f9c2cde73b5c",
+      "name": "Generate Review Requests",
+      "credentials": {
+        "postgres": {
+          "id": "qxEXMyuVQ82u8Xrj",
+          "name": "ELITE PostgreSQL"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "\nWITH generated AS (\n    INSERT INTO elite_notifications (\n        customer_id,\n        notification_type,\n        dedup_key,\n        chat_id,\n        message,\n        scheduled_at,\n        expires_at\n    )\n\n    SELECT\n        c.id,\n\n        'reactivation',\n\n        'reactivation:' ||\n        c.id::text || ':' ||\n        EXTRACT(EPOCH FROM c.last_contact_at)::text,\n\n        c.chat_id,\n\n        CONCAT(\n            'Здравствуйте, ',\n            COALESCE(c.full_name, 'уважаемый клиент'),\n            '!', CHR(10), CHR(10),\n\n            'Давно не виделись в ELITE DETAILING.',\n            CHR(10), CHR(10),\n\n            'Если вашему автомобилю требуется уход, ',\n            'мы будем рады помочь подобрать услугу ',\n            'и удобное время визита.',\n            CHR(10), CHR(10),\n\n            'Чтобы отказаться от подобных сообщений, ',\n            'отправьте /stop.'\n        ),\n\n        NOW(),\n\n        NOW() + INTERVAL '24 hours'\n\n    FROM elite_customers c\n\n    WHERE c.marketing_consent = TRUE\n\n      AND c.channel = 'telegram'\n\n      AND NULLIF(c.chat_id, '') IS NOT NULL\n\n      AND c.last_contact_at <\n          NOW() - INTERVAL '30 days'\n\n      AND EXISTS (\n          SELECT 1\n          FROM elite_leads l\n          WHERE l.customer_id = c.id\n            AND l.status IN ('completed', 'paid')\n      )\n\n      AND NOT EXISTS (\n          SELECT 1\n          FROM elite_bookings b\n          WHERE b.session_id = c.session_id\n            AND b.status = 'confirmed'\n            AND b.start_at > NOW()\n      )\n\n      AND NOT EXISTS (\n          SELECT 1\n          FROM elite_notifications n\n          WHERE n.customer_id = c.id\n            AND n.notification_type = 'reactivation'\n            AND n.created_at >\n                NOW() - INTERVAL '30 days'\n      )\n\n    ON CONFLICT (dedup_key) DO NOTHING\n\n    RETURNING id\n)\n\nSELECT COUNT(*) AS generated_count\nFROM generated;\n",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.7,
+      "position": [
+        672,
+        0
+      ],
+      "id": "2ba67753-a27d-451f-967a-218a0c37cef4",
+      "name": "Generate Reactivation Messages",
+      "credentials": {
+        "postgres": {
+          "id": "qxEXMyuVQ82u8Xrj",
+          "name": "ELITE PostgreSQL"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "\nWITH cancelled AS (\n    UPDATE elite_notifications n\n\n    SET status = 'cancelled'\n\n    WHERE n.status IN ('pending', 'failed')\n\n    AND (\n        (\n            n.expires_at IS NOT NULL\n            AND n.expires_at <= NOW()\n        )\n\n        OR\n\n        (\n            n.notification_type IN (\n                'reminder_24h',\n                'reminder_2h'\n            )\n\n            AND NOT EXISTS (\n                SELECT 1\n                FROM elite_bookings b\n\n                WHERE b.id = n.booking_id\n\n                  AND b.status = 'confirmed'\n\n                  AND n.dedup_key =\n                      b.id::text || ':' ||\n                      EXTRACT(EPOCH FROM b.start_at)::text ||\n                      ':' || n.notification_type\n            )\n        )\n\n        OR\n\n        (\n            n.notification_type = 'reactivation'\n\n            AND NOT EXISTS (\n                SELECT 1\n                FROM elite_customers c\n\n                WHERE c.id = n.customer_id\n                  AND c.marketing_consent = TRUE\n                  AND c.last_contact_at <\n                      NOW() - INTERVAL '30 days'\n            )\n        )\n    )\n\n    RETURNING id\n)\n\nSELECT COUNT(*) AS cancelled_count\nFROM cancelled;\n",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.7,
+      "position": [
+        896,
+        0
+      ],
+      "id": "cac40498-3462-4320-9d92-c4568a5302c3",
+      "name": "Cancel Invalid Notifications",
+      "credentials": {
+        "postgres": {
+          "id": "qxEXMyuVQ82u8Xrj",
+          "name": "ELITE PostgreSQL"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "\nWITH queue AS (\n    SELECT id\n\n    FROM elite_notifications\n\n    WHERE status IN ('pending', 'failed')\n\n      AND scheduled_at <= NOW()\n\n      AND next_attempt_at <= NOW()\n\n      AND attempts < max_attempts\n\n      AND (\n          expires_at IS NULL\n          OR expires_at > NOW()\n      )\n\n    ORDER BY scheduled_at, id\n\n    LIMIT 20\n\n    FOR UPDATE SKIP LOCKED\n)\n\nUPDATE elite_notifications n\n\nSET\n    status = 'processing',\n    attempts = attempts + 1,\n    locked_at = NOW()\n\nFROM queue\n\nWHERE n.id = queue.id\n\nRETURNING n.*;\n",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.7,
+      "position": [
+        1120,
+        0
+      ],
+      "id": "b1dab288-477c-4a4a-a730-d75c238a90a3",
+      "name": "Claim Notifications",
+      "credentials": {
+        "postgres": {
+          "id": "qxEXMyuVQ82u8Xrj",
+          "name": "ELITE PostgreSQL"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        1344,
+        0
+      ],
+      "id": "b76840c8-41a2-4403-96c8-928552b1dd60",
+      "name": "Loop Over Items"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.noOp",
+      "name": "Replace Me",
+      "typeVersion": 1,
+      "position": [
+        2128,
+        304
+      ],
+      "id": "889bb7db-cd8a-4d38-bccb-9e9144a84af9",
+      "placeholder": true
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.chat_id }}",
+        "text": "={{ $json.message\n  .replace(/&/g, '&amp;')\n  .replace(/</g, '&lt;')\n  .replace(/>/g, '&gt;') }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1568,
+        96
+      ],
+      "id": "554e5215-5aeb-4484-a01e-e9ec3ee103f7",
+      "name": "Send Notification",
+      "webhookId": "58ceaa05-06c5-43a9-aae2-c59d84c51c56",
+      "credentials": {
+        "telegramApi": {
+          "id": "CU0K2ulPliWMxh4P",
+          "name": "ELITE Telegram Bot"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "\nUPDATE elite_notifications\n\nSET\n    status = 'sent',\n    sent_at = NOW(),\n    locked_at = NULL,\n    last_error = NULL\n\nWHERE id = $1::bigint\n  AND status = 'processing'\n\nRETURNING id, status, sent_at;\n",
+        "options": {
+          "queryReplacement": "={{ [   $('Loop Over Items').item.json.id ] }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.7,
+      "position": [
+        1792,
+        32
+      ],
+      "id": "206690da-82a2-4b85-a57b-b4174e6545a3",
+      "name": "Mark Notification Sent",
+      "credentials": {
+        "postgres": {
+          "id": "qxEXMyuVQ82u8Xrj",
+          "name": "ELITE PostgreSQL"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "\nUPDATE elite_notifications\n\nSET\n    status = 'failed',\n\n    last_error = $2,\n\n    locked_at = NULL,\n\n    next_attempt_at =\n        NOW() + INTERVAL '5 minutes' * attempts\n\nWHERE id = $1::bigint\n  AND status = 'processing'\n\nRETURNING\n    id,\n    status,\n    attempts,\n    next_attempt_at;\n",
+        "options": {
+          "queryReplacement": "={{ [   $('Loop Over Items').item.json.id,    String(     $json.error?.message ??     $json.message ??     'Telegram delivery error'   ).slice(0, 1000) ] }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.7,
+      "position": [
+        1792,
+        192
+      ],
+      "id": "bfb47dc6-e41e-4423-a5d8-79ef67102beb",
+      "name": "Mark Notification Failed",
+      "credentials": {
+        "postgres": {
+          "id": "qxEXMyuVQ82u8Xrj",
+          "name": "ELITE PostgreSQL"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Generate Booking Reminders",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate Booking Reminders": {
+      "main": [
+        [
+          {
+            "node": "Generate Review Requests",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate Review Requests": {
+      "main": [
+        [
+          {
+            "node": "Generate Reactivation Messages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate Reactivation Messages": {
+      "main": [
+        [
+          {
+            "node": "Cancel Invalid Notifications",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cancel Invalid Notifications": {
+      "main": [
+        [
+          {
+            "node": "Claim Notifications",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claim Notifications": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over Items": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Send Notification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Replace Me": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Notification": {
+      "main": [
+        [
+          {
+            "node": "Mark Notification Sent",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark Notification Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark Notification Sent": {
+      "main": [
+        [
+          {
+            "node": "Replace Me",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark Notification Failed": {
+      "main": [
+        [
+          {
+            "node": "Replace Me",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "timezone": "Asia/Novosibirsk",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  },
+  "versionId": "10e96233-1bf7-402d-9b4d-ac04ad022b79",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "d5a2651a2a0824d56fdd5e317080ab80371f6204f31f249457e6f6ba2258d0d3"
+  },
+  "nodeGroups": [],
+  "id": "XLy0WU2C6sJAVX9h",
+  "tags": []
+}
