@@ -1,0 +1,446 @@
+{
+  "name": "ELITE DETAILING — CRM Manager",
+  "nodes": [
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "action"
+            },
+            {
+              "name": "sessionId"
+            },
+            {
+              "name": "fullName"
+            },
+            {
+              "name": "car"
+            },
+            {
+              "name": "service"
+            },
+            {
+              "name": "reason"
+            },
+            {
+              "name": "knowledge"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        0
+      ],
+      "id": "c25738da-3536-41fe-893d-d6409939435e",
+      "name": "When Executed by Another Workflow"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst input = $input.first().json;\n\nconst actions = [\n  'get_customer',\n  'update_customer',\n  'set_interest',\n  'handoff'\n];\n\nconst action = String(input.action ?? '')\n  .trim()\n  .toLowerCase();\n\nconst sessionId = String(input.sessionId ?? '').trim();\n\nif (!actions.includes(action)) {\n  throw new Error('Unsupported CRM action');\n}\n\nif (!sessionId) {\n  throw new Error('Missing session ID');\n}\n\nconst result = {\n  action,\n  sessionId,\n  fullName: String(input.fullName ?? '').trim().slice(0, 100),\n  car: String(input.car ?? '').trim().slice(0, 100),\n  service: String(input.service ?? '').trim(),\n  reason: String(input.reason ?? '').trim().slice(0, 500)\n};\n\nif (action === 'set_interest') {\n  const knowledge = JSON.parse(input.knowledge || '[]');\n\n  const service = knowledge.find(row =>\n    row.category === 'service' &&\n    String(row.name).trim().toLowerCase() ===\n      result.service.toLowerCase()\n  );\n\n  if (!service) {\n    throw new Error('Service not found');\n  }\n\n  const price = Number(service.price_rub);\n\n  if (!Number.isFinite(price) || price < 0) {\n    throw new Error('Invalid service price');\n  }\n\n  result.service = service.name;\n  result.estimatedPrice = price;\n}\n\nreturn [{ json: result }];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        0
+      ],
+      "id": "7c079b86-16d8-4e3f-85d7-07ff908fc17a",
+      "name": "Validate CRM Input"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": "get_customer",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "a56d0bba-72f3-4c1b-8363-cde6ef8b7c82"
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "5b85ee53-583d-40b1-8d9b-f1184b811a3d",
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": "update_customer",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "5c4fe767-5342-4b4b-ada0-d33b37b81c68",
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": "set_interest",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "36f6961b-eeb4-4ebc-887d-018bbdd3b02b",
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": "handoff",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        448,
+        0
+      ],
+      "id": "ad89f410-9efe-44eb-aca5-3e0f14fbbe96",
+      "name": "CRM Action"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "\nSELECT\n    c.id,\n    c.full_name,\n    c.car,\n    c.channel,\n    c.created_at,\n    c.last_contact_at,\n\n    COALESCE(\n        (\n            SELECT jsonb_agg(to_jsonb(l))\n            FROM elite_leads l\n            WHERE l.customer_id = c.id\n        ),\n        '[]'::jsonb\n    ) AS leads\n\nFROM elite_customers c\nWHERE c.session_id = $1;\n",
+        "options": {
+          "queryReplacement": "={{ [$json.sessionId] }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.7,
+      "position": [
+        640,
+        -240
+      ],
+      "id": "64560c36-3111-4d83-a8cb-472a8e573e08",
+      "name": "Get Customer",
+      "credentials": {
+        "postgres": {
+          "id": "qxEXMyuVQ82u8Xrj",
+          "name": "ELITE PostgreSQL"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "\nUPDATE elite_customers\nSET\n    full_name = COALESCE(\n        NULLIF($2, ''),\n        full_name\n    ),\n\n    car = COALESCE(\n        NULLIF($3, ''),\n        car\n    ),\n\n    last_contact_at = NOW()\n\nWHERE session_id = $1\n\nRETURNING id, full_name, car;\n",
+        "options": {
+          "queryReplacement": "={{ [   $json.sessionId,   $json.fullName,   $json.car ] }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.7,
+      "position": [
+        640,
+        -96
+      ],
+      "id": "8715513a-c0a6-40c8-be2e-b8f33fa3ff58",
+      "name": "Update Customer",
+      "credentials": {
+        "postgres": {
+          "id": "qxEXMyuVQ82u8Xrj",
+          "name": "ELITE PostgreSQL"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "\nINSERT INTO elite_leads (\n    customer_id,\n    service,\n    estimated_price,\n    status\n)\n\nSELECT\n    id,\n    $2,\n    $3::numeric,\n    'interested'\n\nFROM elite_customers\nWHERE session_id = $1\n\nON CONFLICT (customer_id)\nWHERE status IN (\n    'new',\n    'consultation',\n    'interested'\n)\nAND booking_id IS NULL\n\nDO UPDATE SET\n    service = EXCLUDED.service,\n    estimated_price = EXCLUDED.estimated_price,\n    status = 'interested',\n    updated_at = NOW()\n\nRETURNING *;\n",
+        "options": {
+          "queryReplacement": "={{ [   $json.sessionId,   $json.service,   $json.estimatedPrice ] }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.7,
+      "position": [
+        640,
+        16
+      ],
+      "id": "a5b66cd2-c80f-4a85-aef6-07875d60af2a",
+      "name": "Set Lead Interest",
+      "credentials": {
+        "postgres": {
+          "id": "qxEXMyuVQ82u8Xrj",
+          "name": "ELITE PostgreSQL"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "\nWITH target AS (\n    SELECT l.id\n    FROM elite_leads l\n    JOIN elite_customers c\n        ON c.id = l.customer_id\n    WHERE c.session_id = $1\n      AND l.status NOT IN ('paid', 'lost')\n    ORDER BY l.id DESC\n    LIMIT 1\n)\n\nUPDATE elite_leads l\nSET\n    needs_manager = TRUE,\n    manager_reason = $2,\n    updated_at = NOW()\n\nFROM elite_customers c, target\n\nWHERE l.id = target.id\n  AND l.customer_id = c.id\n  AND l.needs_manager = FALSE\n\nRETURNING\n    l.id AS lead_id,\n    c.full_name,\n    c.car,\n    c.chat_id,\n    l.service,\n    l.manager_reason;\n",
+        "options": {
+          "queryReplacement": "={{ [   $json.sessionId,   $json.reason ] }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.7,
+      "position": [
+        624,
+        128
+      ],
+      "id": "9f6e1185-2b9e-4309-877b-d904dfa20755",
+      "name": "Request Manager",
+      "alwaysOutputData": true,
+      "credentials": {
+        "postgres": {
+          "id": "qxEXMyuVQ82u8Xrj",
+          "name": "ELITE PostgreSQL"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "58977d03-7f38-49d9-9991-8630f970fbfb",
+              "leftValue": "={{ !!$json.lead_id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        848,
+        128
+      ],
+      "id": "c1317575-1c40-4740-bf91-34d44237829d",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "chatId": "2105528571",
+        "text": "= {{ [   'ТРЕБУЕТСЯ МЕНЕДЖЕР',   '',   'Заявка: #' + $json.lead_id,   'Клиент: ' + ($json.full_name || 'Не указано'),   'Автомобиль: ' + ($json.car || 'Не указан'),   'Услуга: ' + ($json.service || 'Не выбрана'),   'Причина: ' + $json.manager_reason ].join('\\n') .replace(/&/g, '&amp;') .replace(/</g, '&lt;') .replace(/>/g, '&gt;') }}",
+        "additionalFields": {
+          "parse_mode": "HTML"
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1072,
+        32
+      ],
+      "id": "c3dd4789-5107-4ad4-806a-86ff3bfcdc36",
+      "name": "Notify Manager",
+      "webhookId": "7ec38819-5757-4a4e-aab2-ee489d399e49",
+      "credentials": {
+        "telegramApi": {
+          "id": "CU0K2ulPliWMxh4P",
+          "name": "ELITE Telegram Bot"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "69909ee0-501e-4460-8297-d8da59d24442",
+              "name": "success",
+              "value": true,
+              "type": "boolean"
+            },
+            {
+              "id": "d9324f1d-1b84-4066-ac06-9a41806964bd",
+              "name": "message",
+              "value": "Менеджер уведомлён",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        1296,
+        32
+      ],
+      "id": "bb7c3750-34a3-447a-926f-dd1cf07f1641",
+      "name": "Handoff Result"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Validate CRM Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate CRM Input": {
+      "main": [
+        [
+          {
+            "node": "CRM Action",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "CRM Action": {
+      "main": [
+        [
+          {
+            "node": "Get Customer",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Update Customer",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Set Lead Interest",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Request Manager",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Request Manager": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Notify Manager",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notify Manager": {
+      "main": [
+        [
+          {
+            "node": "Handoff Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "a27884fc-271d-4153-b6e8-2d7670813813",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "d5a2651a2a0824d56fdd5e317080ab80371f6204f31f249457e6f6ba2258d0d3"
+  },
+  "nodeGroups": [],
+  "id": "OaNU8eAjRE16EAgq",
+  "tags": []
+}

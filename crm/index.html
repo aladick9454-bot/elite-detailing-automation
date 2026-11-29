@@ -1,0 +1,77 @@
+
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport"
+        content="width=device-width, initial-scale=1.0">
+
+  <title>ELITE DETAILING — CRM</title>
+
+  <link rel="stylesheet" href="/style.css">
+</head>
+
+<body>
+  <header>
+    <div>
+      <span class="brand">ELITE DETAILING</span>
+      <p>Business Management System</p>
+    </div>
+
+    <button id="refresh">Обновить данные</button>
+  </header>
+
+  <main>
+    <section class="intro">
+      <span class="eyebrow">CUSTOMER MANAGEMENT</span>
+      <h1>Панель управления</h1>
+      <p>Клиенты, заявки и воронка продаж.</p>
+    </section>
+
+    <section class="stats">
+      <article>
+        <p>Всего заявок</p>
+        <h2 id="total">0</h2>
+      </article>
+
+      <article>
+        <p>Записано клиентов</p>
+        <h2 id="booked">0</h2>
+      </article>
+
+      <article>
+        <p>Потенциальная выручка</p>
+        <h2 id="revenue">0 ₽</h2>
+      </article>
+
+      <article>
+        <p>Требуют менеджера</p>
+        <h2 id="manager">0</h2>
+      </article>
+    </section>
+
+    <section class="toolbar">
+      <input id="search"
+             placeholder="Поиск клиента, авто, услуги">
+
+      <select id="filter">
+        <option value="all">Все статусы</option>
+        <option value="new">Новые</option>
+        <option value="consultation">Консультация</option>
+        <option value="interested">Заинтересованы</option>
+        <option value="booked">Записаны</option>
+        <option value="in_progress">В работе</option>
+        <option value="completed">Выполнены</option>
+        <option value="paid">Оплачены</option>
+        <option value="lost">Закрыты</option>
+      </select>
+    </section>
+
+    <p id="status" role="status"></p>
+
+    <section id="board" class="board"></section>
+  </main>
+
+  <script src="/app.js"></script>
+</body>
+</html>

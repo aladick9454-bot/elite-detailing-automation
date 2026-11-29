@@ -1,0 +1,115 @@
+{
+  "name": "ELITE DETAILING — CRM API",
+  "nodes": [
+    {
+      "parameters": {
+        "path": "elite-crm-leads",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        0
+      ],
+      "id": "037c130c-d93f-4d81-bfcc-579646f83e4c",
+      "name": "Webhook",
+      "webhookId": "d41de35b-6745-447b-b482-4edab86745a8",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "qyR0ltIIu0zTWaJW",
+          "name": "Header Auth account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "\nSELECT COALESCE(\n    jsonb_agg(\n        to_jsonb(d)\n        ORDER BY d.updated_at DESC\n    ),\n    '[]'::jsonb\n) AS leads\n\nFROM elite_crm_dashboard d;\n",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.7,
+      "position": [
+        224,
+        0
+      ],
+      "id": "6dae81c8-6e9e-4538-a7aa-d1260bd3b984",
+      "name": "Get CRM Leads",
+      "credentials": {
+        "postgres": {
+          "id": "qxEXMyuVQ82u8Xrj",
+          "name": "ELITE PostgreSQL"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Access-Control-Allow-Origin",
+                "value": "http://localhost:5500"
+              },
+              {
+                "name": "Cache-Control",
+                "value": "no-store"
+              }
+            ]
+          }
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        448,
+        0
+      ],
+      "id": "c94da746-a5e1-4c8d-a61f-f1338183494c",
+      "name": "Respond to Webhook"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Get CRM Leads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get CRM Leads": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "a4030417-3dc1-4d04-af42-b9dbbef998f3",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "d5a2651a2a0824d56fdd5e317080ab80371f6204f31f249457e6f6ba2258d0d3"
+  },
+  "nodeGroups": [],
+  "id": "lnuHMJboS74jIpCk",
+  "tags": []
+}

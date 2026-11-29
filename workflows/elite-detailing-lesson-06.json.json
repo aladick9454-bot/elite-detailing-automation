@@ -1,0 +1,727 @@
+{
+  "name": "ELITE DETAILING — Lesson 06 — CRM",
+  "nodes": [
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1KQLVUa8PU3f8wP3oypjX3dygk2CZKLnYKYXyj_CNgQo",
+          "mode": "list",
+          "cachedResultName": "ELITE DETAILING — Knowledge Base",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1KQLVUa8PU3f8wP3oypjX3dygk2CZKLnYKYXyj_CNgQo/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 380728792,
+          "mode": "list",
+          "cachedResultName": "Knowledge",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1KQLVUa8PU3f8wP3oypjX3dygk2CZKLnYKYXyj_CNgQo/edit#gid=380728792"
+        },
+        "options": {}
+      },
+      "id": "f466860c-7ec2-497c-b75b-6ea8918529a8",
+      "name": "Read Knowledge",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        832,
+        -128
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "pi3GhQqzwooczFy2",
+          "name": "Google Sheets account 2"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst rows = $input.all().map(i => i.json);\n\nconst input = $('Normalize Input').first().json;\n\nif (!input.sessionId || !input.chatInput) {\n  throw new Error('Missing normalized input');\n}\n\nconst valid = rows.filter(r =>\n  ['service', 'promo', 'faq'].includes(r.category) &&\n  String(r.active).trim().toLowerCase() === 'yes' &&\n  r.name &&\n  (\n    r.category !== 'service' ||\n    (\n      String(r.price_rub ?? '').trim() !== '' &&\n      Number.isFinite(Number(r.price_rub)) &&\n      Number(r.price_rub) >= 0\n    )\n  )\n);\n\nconst knowledgeAvailable =\n  valid.some(r => r.category === 'service') &&\n  !rows.some(r => r.error);\n\nreturn [{\n  json: {\n    ...input,\n\n    knowledgeAvailable,\n\n    knowledge: JSON.stringify(\n      knowledgeAvailable\n        ? valid.map(r => ({\n            category: r.category,\n            name: r.name,\n            price_rub: r.price_rub,\n            duration_hours: r.duration_hours,\n            details: r.details\n          }))\n        : []\n    )\n  }\n}];\n"
+      },
+      "id": "b89c646b-f797-4056-9370-7cc2a76e2ec1",
+      "name": "Build Context",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1088,
+        -128
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.chatInput }}",
+        "options": {
+          "systemMessage": "=## СИСТЕМА БРОНИРОВАНИЯ\n\nТекущая дата и время в Новосибирске:\n{{ $now.setZone('Asia/Novosibirsk').toFormat('yyyy-MM-dd HH:mm:ss') }}\n\nДля управления записями используй инструмент booking_manager.\n\n### Проверка доступности\n\n1. Уточни автомобиль, услугу, дату и время.\n2. Используй уже известную информацию о клиенте.\n3. Вызови booking_manager с action = check.\n4. Если время свободно, сообщи клиенту предварительную стоимость и продолжительность услуги.\n5. Запроси имя клиента, если оно неизвестно.\n6. Запроси явное подтверждение бронирования.\n\n### Создание записи\n\n1. Не создавай запись без подтверждения клиента.\n2. После подтверждения вызови booking_manager с action = create.\n3. Передай имя, автомобиль, услугу, дату и время.\n4. Сообщай об успешной записи только после успешного результата инструмента.\n5. Сохрани в контексте полученный bookingId.\n\n### Перенос записи\n\n1. Используй реальный идентификатор существующей записи.\n2. Уточни новую дату и время.\n3. Запроси подтверждение клиента.\n4. Вызови booking_manager с action = reschedule.\n\n### Отмена записи\n\n1. Уточни, какую запись клиент хочет отменить.\n2. Запроси подтверждение отмены.\n3. Вызови booking_manager с action = cancel.\n\n### Общие ограничения\n\nРабочее время: ежедневно с 09:00 до 21:00.\n\nЧасовой пояс: Asia/Novosibirsk, UTC+07:00.\n\nШаг бронирования: 30 минут.\n\nУчитывай полную продолжительность услуги.\n\nНе записывай клиентов на прошедшие даты.\n\nНе придумывай доступность времени, цены и идентификаторы записей.\n\nЕсли инструмент возвращает ошибку, не утверждай, что запись создана.\n\nДля сохранения информации о клиенте используй crm_manager.\n\nСтатус booked устанавливается автоматически системой после подтверждения бронирования."
+        }
+      },
+      "id": "095eaebe-83d1-465d-944c-73c6ade5855d",
+      "name": "AI Agent1",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [
+        1408,
+        -128
+      ]
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-3.5-flash-lite",
+        "options": {}
+      },
+      "id": "2f4ab9d5-c25b-4a0c-af86-1a86b8549109",
+      "name": "Gemini Chat Model1",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        1392,
+        128
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "id": "LuhFvL8RrifNFAY5",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "id": "2d0c52b8-4662-4122-b4c6-0d88fbe6a884",
+      "name": "Calculator1",
+      "type": "@n8n/n8n-nodes-langchain.toolCalculator",
+      "typeVersion": 1,
+      "position": [
+        1712,
+        128
+      ]
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chatTrigger",
+      "typeVersion": 1.5,
+      "position": [
+        272,
+        -144
+      ],
+      "id": "217c5493-e9df-4fca-8969-152b75660476",
+      "name": "When chat message received",
+      "webhookId": "de727b3a-2de3-4d31-82e5-1262e06a3c46"
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $('Normalize Input').first().json.sessionId }}",
+        "tableName": "elite_chat_history",
+        "contextWindowLength": 10
+      },
+      "type": "@n8n/n8n-nodes-langchain.memoryPostgresChat",
+      "typeVersion": 1.4,
+      "position": [
+        1488,
+        224
+      ],
+      "id": "612640b1-38e1-45a4-bd94-4cec16342cc2",
+      "name": "ELITE PostgreSQL",
+      "credentials": {
+        "postgres": {
+          "id": "qxEXMyuVQ82u8Xrj",
+          "name": "ELITE PostgreSQL"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "6069dc26-d16a-4c9e-a77c-51833c519e71",
+        "authentication": "headerAuth",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        240,
+        -288
+      ],
+      "id": "ba045444-b95d-4abb-9753-ba09dc3322df",
+      "name": "Webhook",
+      "webhookId": "ec9f79db-2fdb-47a1-8f57-ad64e30bd199",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "sIaEK62we3YYbMFq",
+          "name": "ELITE Webhook Auth"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst raw = $input.first().json;\n\n// Webhook помещает Telegram update в body\nconst input = raw.body ?? raw;\n\nif (input.message) {\n  const message = input.message;\n\n  if (message.chat?.type !== 'private') {\n    return [];\n  }\n\n  if (typeof message.text !== 'string') {\n    return [];\n  }\n\n  let text = message.text.trim();\n\n  const commands = {\n    '/start': 'Здравствуйте! Расскажите о компании.',\n    '/help': 'Чем вы можете мне помочь?',\n    '/services': 'Какие услуги вы предоставляете?'\n  };\n\n  text = commands[text] ?? text;\n\n  if (!text) return [];\n\n  return [{\n    json: {\n      channel: 'telegram',\n\n      chatInput: text,\n\n      chatId: String(message.chat.id),\n\n      updateId: input.update_id,\n\n      sessionId: `elite:telegram:${message.chat.id}`\n    }\n  }];\n}\n\nif (\n  typeof input.chatInput === 'string' &&\n  typeof input.sessionId === 'string' &&\n  input.sessionId.trim()\n) {\n  return [{\n    json: {\n      channel: 'web',\n\n      chatInput: input.chatInput.trim(),\n\n      chatId: null,\n\n      sessionId: `elite:web:${input.sessionId}`\n    }\n  }];\n}\n\nthrow new Error('Unsupported input format');\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        432,
+        -144
+      ],
+      "id": "600fc595-3bc8-4a50-afe9-8348bceb9ef8",
+      "name": "Normalize Input"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $('Normalize Input').first().json.channel }}",
+                    "rightValue": "telegram",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "8fa8f045-334a-420d-a405-dfb5edebbf6d"
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "100bdb19-092b-467e-bdbe-bbcf6c32ee67",
+                    "leftValue": "{{ $('Normalize Input').first().json.channel }}",
+                    "rightValue": "web",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        2032,
+        -128
+      ],
+      "id": "a63e566d-2296-45b1-80e9-62ffed78cef9",
+      "name": "Route Response"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Normalize Input').first().json.chatId }}",
+        "text": "=\n{{ String($json.output ?? '')\n.replace(/&/g, '&amp;')\n.replace(/</g, '&lt;')\n.replace(/>/g, '&gt;')\n.replace(/\\*\\*(.*?)\\*\\*/g, '<b>$1</b>')\n.replace(/`([^`]+)`/g, '<code>$1</code>') }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2192,
+        -208
+      ],
+      "id": "fe891ed5-9007-461c-8a38-8739a803a8e8",
+      "name": "Send a text message",
+      "webhookId": "ba62ae31-0da4-4574-8349-567c225ec43f",
+      "credentials": {
+        "telegramApi": {
+          "id": "CU0K2ulPliWMxh4P",
+          "name": "ELITE Telegram Bot"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "472a9e50-0993-4b7f-af9e-8ec54d857c9b",
+              "name": "output",
+              "value": "={{ $json.output }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        2304,
+        16
+      ],
+      "id": "fb944ff5-3139-42ed-8d0c-af487174f881",
+      "name": "Web Response"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "\nWITH customer AS (\n    INSERT INTO elite_customers (\n        session_id,\n        channel,\n        chat_id\n    )\n    VALUES ($1, $2, $3)\n\n    ON CONFLICT (session_id)\n    DO UPDATE SET\n        last_contact_at = NOW()\n\n    RETURNING *\n),\n\nmessage_log AS (\n    INSERT INTO elite_crm_messages (\n        customer_id,\n        message_key,\n        direction,\n        message\n    )\n    SELECT\n        id,\n        $4,\n        'incoming',\n        $5\n    FROM customer\n\n    ON CONFLICT (message_key) DO NOTHING\n\n    RETURNING id\n),\n\nnew_lead AS (\n    INSERT INTO elite_leads (\n        customer_id,\n        status\n    )\n    SELECT id, 'new'\n    FROM customer\n    WHERE EXISTS (\n        SELECT 1 FROM message_log\n    )\n    AND NOT EXISTS (\n        SELECT 1\n        FROM elite_leads l\n        WHERE l.customer_id = customer.id\n          AND l.status NOT IN ('paid', 'lost')\n    )\n\n    ON CONFLICT DO NOTHING\n\n    RETURNING id\n)\n\nSELECT\n    customer.*,\n    $5::text AS \"chatInput\",\n    customer.session_id AS \"sessionId\",\n    customer.chat_id AS \"chatId\"\nFROM customer;\n",
+        "options": {
+          "queryReplacement": "= {{ [   $json.sessionId,   $json.channel,   String($json.chatId ?? ''),   $json.sessionId + ':' +     ($json.updateId ?? $execution.id) + ':incoming',   $json.chatInput ] }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.7,
+      "position": [
+        656,
+        -144
+      ],
+      "id": "678b3e26-c00b-4f92-86c2-c774d902b2e7",
+      "name": "CRM Register Contact",
+      "credentials": {
+        "postgres": {
+          "id": "qxEXMyuVQ82u8Xrj",
+          "name": "ELITE PostgreSQL"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "description": "Инструмент управления CRM ELITE DETAILING.\n\nget_customer — получение карточки клиента.\n\nupdate_customer — сохранение имени и автомобиля.\n\nset_interest — сохранение интереса к конкретной услуге.\n\nhandoff — передача обращения менеджеру.\n\nИспользуй только информацию, которую клиент\nдействительно сообщил.\n\nНе придумывай имена, автомобили и услуги.",
+        "workflowId": {
+          "__rl": true,
+          "value": "OaNU8eAjRE16EAgq",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/OaNU8eAjRE16EAgq",
+          "cachedResultName": "ELITE DETAILING — CRM Manager"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "action": "={{ $fromAI('action', 'get_customer, update_customer, set_interest or handoff', 'string') }}",
+            "sessionId": "={{ $('Normalize Input').first().json.sessionId }}",
+            "fullName": "={{ $fromAI('fullName', 'Имя клиента или пустая строка', 'string') }}",
+            "car": "={{ $fromAI('car', 'Автомобиль клиента или пустая строка', 'string') }}",
+            "service": "={{ $fromAI('service', 'Точное название услуги или пустая строка', 'string') }}",
+            "reason": "={{ $fromAI('reason', 'Причина передачи менеджеру или пустая строка', 'string') }}",
+            "knowledge": "={{ JSON.stringify($('Read Knowledge').all().map(item => item.json)) }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "action",
+              "displayName": "action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "sessionId",
+              "displayName": "sessionId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "fullName",
+              "displayName": "fullName",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "car",
+              "displayName": "car",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "service",
+              "displayName": "service",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "reason",
+              "displayName": "reason",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "knowledge",
+              "displayName": "knowledge",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2.2,
+      "position": [
+        1584,
+        288
+      ],
+      "id": "8a3f9f7d-aeaf-4668-8c85-9e99a4d809df",
+      "name": "crm_manager"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "\nWITH saved_message AS (\n    INSERT INTO elite_crm_messages (\n        customer_id,\n        message_key,\n        direction,\n        message\n    )\n    SELECT\n        id,\n        $2,\n        'outgoing',\n        $3\n    FROM elite_customers\n    WHERE session_id = $1\n\n    ON CONFLICT (message_key) DO NOTHING\n\n    RETURNING id\n)\n\nSELECT $3::text AS output;\n",
+        "options": {
+          "queryReplacement": "= {{ [   $('Normalize Input').first().json.sessionId,    $('Normalize Input').first().json.sessionId +     ':' +     ($('Normalize Input').first().json.updateId ??       $execution.id) +     ':outgoing',    $json.output ] }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.7,
+      "position": [
+        1760,
+        -112
+      ],
+      "id": "f2f2e63e-d294-4e2a-911e-0ec659e7185d",
+      "name": "CRM Log Response",
+      "credentials": {
+        "postgres": {
+          "id": "qxEXMyuVQ82u8Xrj",
+          "name": "ELITE PostgreSQL"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "description": "Инструмент управления бронированиями ELITE DETAILING.\n\nДоступные операции:\n\ncheck — проверка доступности даты и времени для выбранной услуги.\n\ncreate — создание бронирования только после явного подтверждения клиента.\n\nreschedule — перенос существующего бронирования.\n\ncancel — отмена существующего бронирования после подтверждения клиента.\n\nИспользуй точные названия услуг из базы знаний.\n\nРабочее время детейлинг-центра: ежедневно с 09:00 до 21:00.\n\nЧасовой пояс: Новосибирск, UTC+07:00.\n\nФормат даты: YYYY-MM-DDTHH:mm:ss+07:00.\n\nНе придумывай идентификаторы бронирований, имена клиентов, автомобили и результаты операций.\n\nСообщай об успешной записи только после успешного выполнения инструмента.",
+        "workflowId": {
+          "__rl": true,
+          "value": "3aQxZPnj4a8pTsx2",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/3aQxZPnj4a8pTsx2",
+          "cachedResultName": "ELITE DETAILING — Booking Manager"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "action": "={{ $fromAI('action', 'One of: check, create, reschedule, cancel', 'string') }}",
+            "sessionId": "={{ $('Normalize Input').first().json.sessionId }}",
+            "requestId": "={{ $('Normalize Input').first().json.sessionId + ':' + ($('Normalize Input').first().json.updateId ?? $execution.id) }}",
+            "customerName": "={{ $fromAI('customerName', 'Имя клиента или пустая строка', 'string', '') }}",
+            "car": "={{ $fromAI('car', 'Марка и модель автомобиля или пустая строка', 'string', '') }}",
+            "service": "={{ $fromAI('service', 'Точное название услуги из базы знаний или пустая строка', 'string', '') }}",
+            "startAt": "={{ $fromAI('startAt', 'Дата и время в формате YYYY-MM-DDTHH:mm:ss+07:00 или пустая строка для отмены', 'string', '') }}",
+            "bookingId": "={{ $fromAI('bookingId', 'Идентификатор существующей записи, полученный от booking_manager, или пустая строка', 'string', '') }}",
+            "knowledge": "={{ JSON.stringify($('Read Knowledge').all().map(item => item.json)) }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "action",
+              "displayName": "action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "sessionId",
+              "displayName": "sessionId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "requestId",
+              "displayName": "requestId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "customerName",
+              "displayName": "customerName",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "car",
+              "displayName": "car",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "service",
+              "displayName": "service",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "startAt",
+              "displayName": "startAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "bookingId",
+              "displayName": "bookingId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "knowledge",
+              "displayName": "knowledge",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2.2,
+      "position": [
+        1680,
+        240
+      ],
+      "id": "c2a85a81-4527-4ba8-886e-5185ccd61761",
+      "name": "booking_manager"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Read Knowledge": {
+      "main": [
+        [
+          {
+            "node": "Build Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Context": {
+      "main": [
+        [
+          {
+            "node": "AI Agent1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini Chat Model1": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent1",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Calculator1": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent1",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "When chat message received": {
+      "main": [
+        [
+          {
+            "node": "Normalize Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ELITE PostgreSQL": {
+      "ai_memory": [
+        [
+          {
+            "node": "AI Agent1",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Normalize Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Input": {
+      "main": [
+        [
+          {
+            "node": "CRM Register Contact",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent1": {
+      "main": [
+        [
+          {
+            "node": "CRM Log Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route Response": {
+      "main": [
+        [
+          {
+            "node": "Send a text message",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Web Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "CRM Register Contact": {
+      "main": [
+        [
+          {
+            "node": "Read Knowledge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "crm_manager": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent1",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "CRM Log Response": {
+      "main": [
+        [
+          {
+            "node": "Route Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "booking_manager": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent1",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "03ecc78f-2ef1-45f4-afbb-16e5e2eea8b8",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "d5a2651a2a0824d56fdd5e317080ab80371f6204f31f249457e6f6ba2258d0d3"
+  },
+  "nodeGroups": [],
+  "id": "bonBMVaOR0GZ0iLK",
+  "tags": []
+}

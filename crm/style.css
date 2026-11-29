@@ -1,0 +1,207 @@
+
+* {
+  box-sizing: border-box;
+}
+
+:root {
+  --bg: #101113;
+  --surface: #191b1e;
+  --border: #2b2e33;
+  --text: #f2f2ef;
+  --muted: #93979e;
+  --accent: #c9ab7a;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: Arial, sans-serif;
+}
+
+header {
+  padding: 24px 5%;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 20px;
+}
+
+.brand {
+  letter-spacing: 4px;
+  font-size: 15px;
+  font-weight: bold;
+}
+
+header p {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+main {
+  padding: 40px 5%;
+}
+
+.eyebrow {
+  color: var(--accent);
+  font-size: 11px;
+  letter-spacing: 3px;
+}
+
+h1 {
+  font-size: clamp(30px, 5vw, 48px);
+  margin: 16px 0;
+  letter-spacing: -2px;
+}
+
+.intro p {
+  color: var(--muted);
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 16px;
+  margin: 35px 0;
+}
+
+.stats article,
+.column,
+.lead {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.stats article {
+  padding: 24px;
+  transition: transform .25s;
+}
+
+.stats article:hover {
+  transform: translateY(-4px);
+}
+
+.stats p {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.stats h2 {
+  font-size: 28px;
+  margin-bottom: 0;
+}
+
+button,
+input,
+select {
+  padding: 13px 18px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+
+button {
+  background: var(--accent);
+  color: #141414;
+  cursor: pointer;
+  font-weight: bold;
+}
+
+.toolbar {
+  display: flex;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.toolbar input {
+  flex: 1;
+  min-width: 0;
+}
+
+.board {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(250px, 1fr);
+  gap: 16px;
+  overflow-x: auto;
+  padding-bottom: 24px;
+  align-items: start;
+}
+
+.column {
+  padding: 15px;
+  min-height: 200px;
+}
+
+.column h3 {
+  font-size: 14px;
+  margin: 4px 0 18px;
+}
+
+.lead {
+  padding: 16px;
+  margin-bottom: 12px;
+  background: #22252a;
+  animation: appear .35s ease both;
+}
+
+.lead p {
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+.lead strong {
+  color: var(--accent);
+}
+
+.warning {
+  color: #e6a76c !important;
+}
+
+#status {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (max-width: 800px) {
+  .stats {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 480px) {
+  header,
+  .toolbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .stats {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
