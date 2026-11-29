@@ -1,0 +1,998 @@
+{
+  "name": "ELITE DETAILING — Lesson 07 — Notifications",
+  "nodes": [
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1KQLVUa8PU3f8wP3oypjX3dygk2CZKLnYKYXyj_CNgQo",
+          "mode": "list",
+          "cachedResultName": "ELITE DETAILING — Knowledge Base",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1KQLVUa8PU3f8wP3oypjX3dygk2CZKLnYKYXyj_CNgQo/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 380728792,
+          "mode": "list",
+          "cachedResultName": "Knowledge",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1KQLVUa8PU3f8wP3oypjX3dygk2CZKLnYKYXyj_CNgQo/edit#gid=380728792"
+        },
+        "options": {}
+      },
+      "id": "55378659-bf3e-4e7d-858e-ee81d9d9a421",
+      "name": "Read Knowledge",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1504,
+        -128
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "pi3GhQqzwooczFy2",
+          "name": "Google Sheets account 2"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst rows = $input.all().map(i => i.json);\n\nconst input = $('Normalize Input').first().json;\n\nif (!input.sessionId || !input.chatInput) {\n  throw new Error('Missing normalized input');\n}\n\nconst valid = rows.filter(r =>\n  ['service', 'promo', 'faq'].includes(r.category) &&\n  String(r.active).trim().toLowerCase() === 'yes' &&\n  r.name &&\n  (\n    r.category !== 'service' ||\n    (\n      String(r.price_rub ?? '').trim() !== '' &&\n      Number.isFinite(Number(r.price_rub)) &&\n      Number(r.price_rub) >= 0\n    )\n  )\n);\n\nconst knowledgeAvailable =\n  valid.some(r => r.category === 'service') &&\n  !rows.some(r => r.error);\n\nreturn [{\n  json: {\n    ...input,\n\n    knowledgeAvailable,\n\n    knowledge: JSON.stringify(\n      knowledgeAvailable\n        ? valid.map(r => ({\n            category: r.category,\n            name: r.name,\n            price_rub: r.price_rub,\n            duration_hours: r.duration_hours,\n            details: r.details\n          }))\n        : []\n    )\n  }\n}];\n"
+      },
+      "id": "5514a361-0cae-48b0-a69d-9f71869bcfe5",
+      "name": "Build Context",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        -128
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.chatInput }}",
+        "options": {
+          "systemMessage": "=## СИСТЕМА БРОНИРОВАНИЯ\n\nТекущая дата и время в Новосибирске:\n{{ $now.setZone('Asia/Novosibirsk').toFormat('yyyy-MM-dd HH:mm:ss') }}\n\nДля управления записями используй инструмент booking_manager.\n\n### Проверка доступности\n\n1. Уточни автомобиль, услугу, дату и время.\n2. Используй уже известную информацию о клиенте.\n3. Вызови booking_manager с action = check.\n4. Если время свободно, сообщи клиенту предварительную стоимость и продолжительность услуги.\n5. Запроси имя клиента, если оно неизвестно.\n6. Запроси явное подтверждение бронирования.\n\n### Создание записи\n\n1. Не создавай запись без подтверждения клиента.\n2. После подтверждения вызови booking_manager с action = create.\n3. Передай имя, автомобиль, услугу, дату и время.\n4. Сообщай об успешной записи только после успешного результата инструмента.\n5. Сохрани в контексте полученный bookingId.\n\n### Перенос записи\n\n1. Используй реальный идентификатор существующей записи.\n2. Уточни новую дату и время.\n3. Запроси подтверждение клиента.\n4. Вызови booking_manager с action = reschedule.\n\n### Отмена записи\n\n1. Уточни, какую запись клиент хочет отменить.\n2. Запроси подтверждение отмены.\n3. Вызови booking_manager с action = cancel.\n\n### Общие ограничения\n\nРабочее время: ежедневно с 09:00 до 21:00.\n\nЧасовой пояс: Asia/Novosibirsk, UTC+07:00.\n\nШаг бронирования: 30 минут.\n\nУчитывай полную продолжительность услуги.\n\nНе записывай клиентов на прошедшие даты.\n\nНе придумывай доступность времени, цены и идентификаторы записей.\n\nЕсли инструмент возвращает ошибку, не утверждай, что запись создана.\n\nДля сохранения информации о клиенте используй crm_manager.\n\nСтатус booked устанавливается автоматически системой после подтверждения бронирования.\n\n## ПРАВИЛА УВЕДОМЛЕНИЙ И ОТЗЫВОВ\n\nСистема автоматически отправляет напоминания о подтверждённых записях за 24 часа и за 2 часа до визита.\n\nНе отправляй дополнительные напоминания самостоятельно.\n\nЕсли клиент отправляет команду /review, обязательно используй инструмент review_manager.\n\nНе изменяй оценку и комментарий клиента.\n\nЕсли отзыв негативный, поблагодари клиента за обратную связь. Не спорь с ним и не обещай компенсацию без согласования с менеджером.\n\nЕсли клиент отправляет /subscribe или /stop, обязательно используй инструмент marketing_consent.\n\nНе оформляй подписку на рекламные сообщения без явного согласия клиента.\n\nПри необходимости объясни клиенту, что /subscribe означает согласие получать предложения ELITE DETAILING, а /stop позволяет отказаться от них.\n\nНе сообщай об успешном выполнении операции, пока инструмент не подтвердит её.\n\nПродолжай использовать booking_manager для управления записями и crm_manager для работы с клиентами."
+        }
+      },
+      "id": "d6c549c3-037f-47c7-a453-48d4381f3d78",
+      "name": "AI Agent1",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [
+        2080,
+        -128
+      ]
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-3.5-flash-lite",
+        "options": {}
+      },
+      "id": "573ae61f-0916-4778-a8c5-aa142186b75d",
+      "name": "Gemini Chat Model1",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        2064,
+        128
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "id": "LuhFvL8RrifNFAY5",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "id": "897fd6cf-ff74-4f27-94de-96acb57b8c04",
+      "name": "Calculator1",
+      "type": "@n8n/n8n-nodes-langchain.toolCalculator",
+      "typeVersion": 1,
+      "position": [
+        2384,
+        128
+      ]
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chatTrigger",
+      "typeVersion": 1.5,
+      "position": [
+        272,
+        -144
+      ],
+      "id": "881bff99-3f7d-46fd-aec1-30446b7fbb8b",
+      "name": "When chat message received",
+      "webhookId": "0a4593c8-921e-45ca-b4a3-5f83b78dcd01"
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $('Normalize Input').first().json.sessionId }}",
+        "tableName": "elite_chat_history",
+        "contextWindowLength": 10
+      },
+      "type": "@n8n/n8n-nodes-langchain.memoryPostgresChat",
+      "typeVersion": 1.4,
+      "position": [
+        2160,
+        224
+      ],
+      "id": "e4d320fc-438c-454c-ac60-4f2df542b890",
+      "name": "ELITE PostgreSQL",
+      "credentials": {
+        "postgres": {
+          "id": "qxEXMyuVQ82u8Xrj",
+          "name": "ELITE PostgreSQL"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "6069dc26-d16a-4c9e-a77c-51833c519e71",
+        "authentication": "headerAuth",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        240,
+        -288
+      ],
+      "id": "4e8cff84-0282-411b-bf67-2ea66e7bffbb",
+      "name": "Webhook",
+      "webhookId": "6d889aec-5ffd-4165-9682-de71b4a1601b",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "sIaEK62we3YYbMFq",
+          "name": "ELITE Webhook Auth"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst raw = $input.first().json;\n\n// Webhook помещает Telegram update в body\nconst input = raw.body ?? raw;\n\nif (input.message) {\n  const message = input.message;\n\n  if (message.chat?.type !== 'private') {\n    return [];\n  }\n\n  if (typeof message.text !== 'string') {\n    return [];\n  }\n\n  let text = message.text.trim();\n\n  const commands = {\n    '/start': 'Здравствуйте! Расскажите о компании.',\n    '/help': 'Чем вы можете мне помочь?',\n    '/services': 'Какие услуги вы предоставляете?'\n  };\n\n  text = commands[text] ?? text;\n\n  if (!text) return [];\n\n  return [{\n    json: {\n      channel: 'telegram',\n\n      chatInput: text,\n\n      chatId: String(message.chat.id),\n\n      updateId: input.update_id,\n\n      sessionId: `elite:telegram:${message.chat.id}`\n    }\n  }];\n}\n\nif (\n  typeof input.chatInput === 'string' &&\n  typeof input.sessionId === 'string' &&\n  input.sessionId.trim()\n) {\n  return [{\n    json: {\n      channel: 'web',\n\n      chatInput: input.chatInput.trim(),\n\n      chatId: null,\n\n      sessionId: `elite:web:${input.sessionId}`\n    }\n  }];\n}\n\nthrow new Error('Unsupported input format');\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        432,
+        -144
+      ],
+      "id": "8ba83fa8-adc2-4bd7-9470-13c15f0844b5",
+      "name": "Normalize Input"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $('Normalize Input').first().json.channel }}",
+                    "rightValue": "telegram",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "8fa8f045-334a-420d-a405-dfb5edebbf6d"
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "100bdb19-092b-467e-bdbe-bbcf6c32ee67",
+                    "leftValue": "{{ $('Normalize Input').first().json.channel }}",
+                    "rightValue": "web",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        2704,
+        -128
+      ],
+      "id": "043c278f-b6c7-45a4-8c7f-0c58ba7f619a",
+      "name": "Route Response"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Normalize Input').first().json.chatId }}",
+        "text": "=\n{{ String($json.output ?? '')\n.replace(/&/g, '&amp;')\n.replace(/</g, '&lt;')\n.replace(/>/g, '&gt;')\n.replace(/\\*\\*(.*?)\\*\\*/g, '<b>$1</b>')\n.replace(/`([^`]+)`/g, '<code>$1</code>') }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2864,
+        -208
+      ],
+      "id": "d9e8ede0-1e1b-4eb8-8f8a-edb4dd00f200",
+      "name": "Send a text message",
+      "webhookId": "926b8749-b534-4564-9f9f-b1d3272dc355",
+      "credentials": {
+        "telegramApi": {
+          "id": "CU0K2ulPliWMxh4P",
+          "name": "ELITE Telegram Bot"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "472a9e50-0993-4b7f-af9e-8ec54d857c9b",
+              "name": "output",
+              "value": "={{ $json.output }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        2976,
+        16
+      ],
+      "id": "b2ffc5b7-4537-4974-8595-ce931ac0abc1",
+      "name": "Web Response"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "\nWITH customer AS (\n    INSERT INTO elite_customers (\n        session_id,\n        channel,\n        chat_id\n    )\n    VALUES ($1, $2, $3)\n\n    ON CONFLICT (session_id)\n    DO UPDATE SET\n        last_contact_at = NOW()\n\n    RETURNING *\n),\n\nmessage_log AS (\n    INSERT INTO elite_crm_messages (\n        customer_id,\n        message_key,\n        direction,\n        message\n    )\n    SELECT\n        id,\n        $4,\n        'incoming',\n        $5\n    FROM customer\n\n    ON CONFLICT (message_key) DO NOTHING\n\n    RETURNING id\n),\n\nnew_lead AS (\n    INSERT INTO elite_leads (\n        customer_id,\n        status\n    )\n    SELECT id, 'new'\n    FROM customer\n    WHERE EXISTS (\n        SELECT 1 FROM message_log\n    )\n    AND NOT EXISTS (\n        SELECT 1\n        FROM elite_leads l\n        WHERE l.customer_id = customer.id\n          AND l.status NOT IN ('paid', 'lost')\n    )\n\n    ON CONFLICT DO NOTHING\n\n    RETURNING id\n)\n\nSELECT\n    customer.*,\n    $5::text AS \"chatInput\",\n    customer.session_id AS \"sessionId\",\n    customer.chat_id AS \"chatId\"\nFROM customer;\n",
+        "options": {
+          "queryReplacement": "= {{ [   $json.sessionId,   $json.channel,   String($json.chatId ?? ''),   $json.sessionId + ':' +     ($json.updateId ?? $execution.id) + ':incoming',   $json.chatInput ] }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.7,
+      "position": [
+        1328,
+        -144
+      ],
+      "id": "1bbaabad-ccda-46cf-9755-0eb9adfc7a2c",
+      "name": "CRM Register Contact",
+      "credentials": {
+        "postgres": {
+          "id": "qxEXMyuVQ82u8Xrj",
+          "name": "ELITE PostgreSQL"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "description": "Инструмент управления CRM ELITE DETAILING.\n\nget_customer — получение карточки клиента.\n\nupdate_customer — сохранение имени и автомобиля.\n\nset_interest — сохранение интереса к конкретной услуге.\n\nhandoff — передача обращения менеджеру.\n\nИспользуй только информацию, которую клиент\nдействительно сообщил.\n\nНе придумывай имена, автомобили и услуги.",
+        "workflowId": {
+          "__rl": true,
+          "value": "OaNU8eAjRE16EAgq",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/OaNU8eAjRE16EAgq",
+          "cachedResultName": "ELITE DETAILING — CRM Manager"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "action": "={{ $fromAI('action', 'get_customer, update_customer, set_interest or handoff', 'string') }}",
+            "sessionId": "={{ $('Normalize Input').first().json.sessionId }}",
+            "fullName": "={{ $fromAI('fullName', 'Имя клиента или пустая строка', 'string') }}",
+            "car": "={{ $fromAI('car', 'Автомобиль клиента или пустая строка', 'string') }}",
+            "service": "={{ $fromAI('service', 'Точное название услуги или пустая строка', 'string') }}",
+            "reason": "={{ $fromAI('reason', 'Причина передачи менеджеру или пустая строка', 'string') }}",
+            "knowledge": "={{ JSON.stringify($('Read Knowledge').all().map(item => item.json)) }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "action",
+              "displayName": "action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "sessionId",
+              "displayName": "sessionId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "fullName",
+              "displayName": "fullName",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "car",
+              "displayName": "car",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "service",
+              "displayName": "service",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "reason",
+              "displayName": "reason",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "knowledge",
+              "displayName": "knowledge",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2.2,
+      "position": [
+        2256,
+        288
+      ],
+      "id": "b04af8bc-b2c5-40cd-b894-c1e14f686764",
+      "name": "crm_manager"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "\nWITH saved_message AS (\n    INSERT INTO elite_crm_messages (\n        customer_id,\n        message_key,\n        direction,\n        message\n    )\n    SELECT\n        id,\n        $2,\n        'outgoing',\n        $3\n    FROM elite_customers\n    WHERE session_id = $1\n\n    ON CONFLICT (message_key) DO NOTHING\n\n    RETURNING id\n)\n\nSELECT $3::text AS output;\n",
+        "options": {
+          "queryReplacement": "= {{ [   $('Normalize Input').first().json.sessionId,    $('Normalize Input').first().json.sessionId +     ':' +     ($('Normalize Input').first().json.updateId ??       $execution.id) +     ':outgoing',    $json.output ] }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.7,
+      "position": [
+        2432,
+        -112
+      ],
+      "id": "669e27a5-89ed-4fa3-b017-db38de9ce4a3",
+      "name": "CRM Log Response",
+      "credentials": {
+        "postgres": {
+          "id": "qxEXMyuVQ82u8Xrj",
+          "name": "ELITE PostgreSQL"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "description": "Инструмент управления бронированиями ELITE DETAILING.\n\nДоступные операции:\n\ncheck — проверка доступности даты и времени для выбранной услуги.\n\ncreate — создание бронирования только после явного подтверждения клиента.\n\nreschedule — перенос существующего бронирования.\n\ncancel — отмена существующего бронирования после подтверждения клиента.\n\nИспользуй точные названия услуг из базы знаний.\n\nРабочее время детейлинг-центра: ежедневно с 09:00 до 21:00.\n\nЧасовой пояс: Новосибирск, UTC+07:00.\n\nФормат даты: YYYY-MM-DDTHH:mm:ss+07:00.\n\nНе придумывай идентификаторы бронирований, имена клиентов, автомобили и результаты операций.\n\nСообщай об успешной записи только после успешного выполнения инструмента.",
+        "workflowId": {
+          "__rl": true,
+          "value": "3aQxZPnj4a8pTsx2",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/3aQxZPnj4a8pTsx2",
+          "cachedResultName": "ELITE DETAILING — Booking Manager"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "action": "={{ $fromAI('action', 'One of: check, create, reschedule, cancel', 'string') }}",
+            "sessionId": "={{ $('Normalize Input').first().json.sessionId }}",
+            "requestId": "={{ $('Normalize Input').first().json.sessionId + ':' + ($('Normalize Input').first().json.updateId ?? $execution.id) }}",
+            "customerName": "={{ $fromAI('customerName', 'Имя клиента или пустая строка', 'string', '') }}",
+            "car": "={{ $fromAI('car', 'Марка и модель автомобиля или пустая строка', 'string', '') }}",
+            "service": "={{ $fromAI('service', 'Точное название услуги из базы знаний или пустая строка', 'string', '') }}",
+            "startAt": "={{ $fromAI('startAt', 'Дата и время в формате YYYY-MM-DDTHH:mm:ss+07:00 или пустая строка для отмены', 'string', '') }}",
+            "bookingId": "={{ $fromAI('bookingId', 'Идентификатор существующей записи, полученный от booking_manager, или пустая строка', 'string', '') }}",
+            "knowledge": "={{ JSON.stringify($('Read Knowledge').all().map(item => item.json)) }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "action",
+              "displayName": "action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "sessionId",
+              "displayName": "sessionId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "requestId",
+              "displayName": "requestId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "customerName",
+              "displayName": "customerName",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "car",
+              "displayName": "car",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "service",
+              "displayName": "service",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "startAt",
+              "displayName": "startAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "bookingId",
+              "displayName": "bookingId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "knowledge",
+              "displayName": "knowledge",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2.2,
+      "position": [
+        2352,
+        240
+      ],
+      "id": "2938c906-5a6a-43d6-a0d2-1183ce3f5a6b",
+      "name": "booking_manager"
+    },
+    {
+      "parameters": {
+        "description": "Сохраняет отзыв клиента по команде\n/review НОМЕР_ЗАЯВКИ ОЦЕНКА КОММЕНТАРИЙ.\n\nВызывай инструмент только при получении\nкоманды /review от клиента.\n\nНе придумывай оценки и номера заявок.",
+        "workflowId": {
+          "__rl": true,
+          "value": "IBPO8TWqHj8Wx1qU",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/IBPO8TWqHj8Wx1qU",
+          "cachedResultName": "ELITE DETAILING — Review Manager"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "sessionId": "={{ $('Normalize Input').first().json.sessionId }}",
+            "command": "={{ $('Normalize Input').first().json.chatInput }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "sessionId",
+              "displayName": "sessionId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "command",
+              "displayName": "command",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2.2,
+      "position": [
+        2352,
+        416
+      ],
+      "id": "ff348961-cd2c-42df-886e-e8928e30d8dc",
+      "name": "review_manager"
+    },
+    {
+      "parameters": {
+        "description": "Управляет согласием клиента на рекламные\nсообщения.\n\nКоманда /subscribe — подписка.\nКоманда /stop — отказ от рассылки.\n\nНе подписывай клиента автоматически.",
+        "workflowId": {
+          "__rl": true,
+          "value": "0NtihpOo6zYuJORn",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/0NtihpOo6zYuJORn",
+          "cachedResultName": "ELITE DETAILING — Marketing Consent"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "sessionId": "={{ $('Normalize Input').first().json.sessionId }}",
+            "command": "={{ $('Normalize Input').first().json.chatInput }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "sessionId",
+              "displayName": "sessionId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "command",
+              "displayName": "command",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2.2,
+      "position": [
+        2240,
+        80
+      ],
+      "id": "f73c9405-949e-4997-be60-03f3de70e478",
+      "name": "marketing_consent"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT elite_check_rate_limit($1) AS allowed;",
+        "options": {
+          "queryReplacement": "={{ [   $json.chatId     ? 'telegram:' + String($json.chatId)     : 'web:shared' ] }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.7,
+      "position": [
+        656,
+        -144
+      ],
+      "id": "4442a031-a8a9-42fa-9db0-10b3f21695a3",
+      "name": "Check Rate Limit",
+      "credentials": {
+        "postgres": {
+          "id": "qxEXMyuVQ82u8Xrj",
+          "name": "ELITE PostgreSQL"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const original = $('Normalize Input').first().json;\n\nreturn [{\n  json: {\n    ...original,\n    allowed: $input.first().json.allowed\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        -144
+      ],
+      "id": "6c8467a8-7c17-45e7-9d7f-6691fbe0cd77",
+      "name": "Restore Input"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "87a44d95-8955-4a03-8f30-03f014265628",
+              "leftValue": "={{ $json.allowed }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        1104,
+        -144
+      ],
+      "id": "8b972121-e82f-4b61-870a-d410c0da28d2",
+      "name": "Is Request Allowed"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "993c99e6-8620-4472-b68e-4b371459beb8",
+              "name": "output",
+              "value": "Вы отправляете слишком много сообщений. Пожалуйста, повторите попытку через минуту.",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        1232,
+        0
+      ],
+      "id": "79f93654-676f-469c-bf45-44ffe0c6ff23",
+      "name": "Rate Limit Response"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Read Knowledge": {
+      "main": [
+        [
+          {
+            "node": "Build Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Context": {
+      "main": [
+        [
+          {
+            "node": "AI Agent1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini Chat Model1": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent1",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Calculator1": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent1",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "When chat message received": {
+      "main": [
+        [
+          {
+            "node": "Normalize Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ELITE PostgreSQL": {
+      "ai_memory": [
+        [
+          {
+            "node": "AI Agent1",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Normalize Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Input": {
+      "main": [
+        [
+          {
+            "node": "Check Rate Limit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent1": {
+      "main": [
+        [
+          {
+            "node": "CRM Log Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route Response": {
+      "main": [
+        [
+          {
+            "node": "Send a text message",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Web Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "CRM Register Contact": {
+      "main": [
+        [
+          {
+            "node": "Read Knowledge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "crm_manager": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent1",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "CRM Log Response": {
+      "main": [
+        [
+          {
+            "node": "Route Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "booking_manager": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent1",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "review_manager": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent1",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "marketing_consent": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent1",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Rate Limit": {
+      "main": [
+        [
+          {
+            "node": "Restore Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Restore Input": {
+      "main": [
+        [
+          {
+            "node": "Is Request Allowed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Request Allowed": {
+      "main": [
+        [
+          {
+            "node": "CRM Register Contact",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Rate Limit Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Rate Limit Response": {
+      "main": [
+        [
+          {
+            "node": "Route Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "errorWorkflow": "sWCjuFzy6NFXs6K6",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  },
+  "versionId": "5cdb07e5-db67-4b15-aeba-08d159bdd2cb",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "d5a2651a2a0824d56fdd5e317080ab80371f6204f31f249457e6f6ba2258d0d3"
+  },
+  "nodeGroups": [],
+  "id": "dR65NV7m1wYV86qq",
+  "tags": []
+}

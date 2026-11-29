@@ -16,3 +16,16 @@ backups/
 
 analytics/.env
 telegram/manager.env
+
+.env
+**/.env
+**/*.env
+!**/.env.example
+!**/*.env.example
+
+backups/
+*.dump
+*.log
+
+node_modules/
+

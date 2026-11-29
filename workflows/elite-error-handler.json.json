@@ -1,0 +1,150 @@
+{
+  "name": "ELITE DETAILING — Error Handler",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "9b2c2d34-c30d-41ba-b38b-ad0c647adc2b",
+      "name": "Error Trigger"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst data = $input.first().json;\n\nconst execution = data.execution ?? {};\nconst trigger = data.trigger ?? {};\nconst workflow = data.workflow ?? {};\n\nconst rawMessage = String(\n  execution.error?.message ??\n  trigger.error?.message ??\n  'Unknown workflow error'\n);\n\nconst severity =\n  /database|connection|ECONNREFUSED|timeout/i\n    .test(rawMessage)\n      ? 'critical'\n      : 'error';\n\n// Не передаём полный текст ошибки,\n// поскольку он может содержать секреты.\nconst safeMessage =\n  severity === 'critical'\n    ? 'Ошибка подключения или тайм-аут'\n    : 'Ошибка выполнения workflow';\n\nreturn [{\n  json: {\n    workflow_name:\n      workflow.name ?? 'Unknown workflow',\n\n    execution_id:\n      String(execution.id ?? ''),\n\n    node_name:\n      execution.lastNodeExecuted ??\n      trigger.error?.node?.name ??\n      'Unknown node',\n\n    error_message: safeMessage,\n\n    severity,\n\n    timestamp: new Date().toISOString()\n  }\n}];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        0
+      ],
+      "id": "11b26248-5be7-4ad2-bc3c-dcaad5e3d363",
+      "name": "Normalize Error"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "\nINSERT INTO elite_system_errors (\n    workflow_name,\n    execution_id,\n    node_name,\n    error_message,\n    severity\n)\nVALUES ($1, $2, $3, $4, $5)\nRETURNING *;\n",
+        "options": {
+          "queryReplacement": "={{ [   $json.workflow_name,   $json.execution_id,   $json.node_name,   $json.error_message,   $json.severity ] }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.7,
+      "position": [
+        448,
+        0
+      ],
+      "id": "b78d801c-3f8f-47de-a8e7-f488a01a6893",
+      "name": "Save System Error",
+      "credentials": {
+        "postgres": {
+          "id": "qxEXMyuVQ82u8Xrj",
+          "name": "ELITE PostgreSQL"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst e = $('Normalize Error').first().json;\n\nconst time = new Intl.DateTimeFormat(\n  'ru-RU',\n  {\n    timeZone: 'Asia/Novosibirsk',\n    dateStyle: 'short',\n    timeStyle: 'medium'\n  }\n).format(new Date(e.timestamp));\n\nconst message = [\n  '🚨 ELITE DETAILING',\n  'Техническая ошибка',\n  '',\n  `Workflow: ${e.workflow_name}`,\n  `Узел: ${e.node_name}`,\n  `Уровень: ${e.severity}`,\n  `Время: ${time}`,\n  `Execution ID: ${e.execution_id || '—'}`,\n  '',\n  `Ошибка: ${e.error_message}`,\n  '',\n  'Проверьте Executions в n8n.'\n].join('\\n');\n\nreturn [{\n  json: {\n    message\n  }\n}];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        0
+      ],
+      "id": "79d8a6f0-ab9e-4c0f-8e71-1bfe994e9780",
+      "name": "Format Error Alert"
+    },
+    {
+      "parameters": {
+        "chatId": "2105528571",
+        "text": "={{ $json.message\n  .replace(/&/g, '&amp;')\n  .replace(/</g, '&lt;')\n  .replace(/>/g, '&gt;') }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        896,
+        0
+      ],
+      "id": "a0a5e8c9-d19e-4d6d-9396-99deadd7829e",
+      "name": "Send Error Alert",
+      "webhookId": "51686922-a6aa-4b55-97ae-83f118734604",
+      "credentials": {
+        "telegramApi": {
+          "id": "CU0K2ulPliWMxh4P",
+          "name": "ELITE Telegram Bot"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Normalize Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Error": {
+      "main": [
+        [
+          {
+            "node": "Save System Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save System Error": {
+      "main": [
+        [
+          {
+            "node": "Format Error Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Error Alert": {
+      "main": [
+        [
+          {
+            "node": "Send Error Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "ea6ac4ef-4035-4cae-bf43-e927d56adfb1",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "d5a2651a2a0824d56fdd5e317080ab80371f6204f31f249457e6f6ba2258d0d3"
+  },
+  "nodeGroups": [],
+  "id": "sWCjuFzy6NFXs6K6",
+  "tags": []
+}
