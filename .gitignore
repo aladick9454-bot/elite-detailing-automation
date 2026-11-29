@@ -13,3 +13,6 @@ node_modules/
 telegram/offset.json
 backups/
 *.dump
+
+analytics/.env
+telegram/manager.env

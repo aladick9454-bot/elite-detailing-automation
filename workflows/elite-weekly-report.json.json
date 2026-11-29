@@ -1,0 +1,174 @@
+{
+  "name": "ELITE DETAILING — Weekly Report",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "triggerAtDay": [
+                1
+              ],
+              "triggerAtHour": 21,
+              "triggerAtMinute": 15
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        0
+      ],
+      "id": "23ebd708-20b4-4391-b545-f1974941876d",
+      "name": "Schedule Trigger"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a158ad8a-61a3-437e-921a-bb73f73a5f67",
+              "name": "period",
+              "value": "today",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        224,
+        0
+      ],
+      "id": "3960c8a7-da98-43c2-adb7-2f91e684e693",
+      "name": "Set Report Period"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "SKf0mrir713mIN3U",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/SKf0mrir713mIN3U",
+          "cachedResultName": "ELITE DETAILING — Analytics Engine"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "period": "={{ $json.period }}"
+          },
+          "matchingColumns": [
+            "period"
+          ],
+          "schema": [
+            {
+              "id": "period",
+              "displayName": "period",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        448,
+        0
+      ],
+      "id": "f491a556-02ce-42d6-bc08-8589e51f504b",
+      "name": "Call 'ELITE DETAILING — Analytics Engine'"
+    },
+    {
+      "parameters": {
+        "chatId": "2105528571",
+        "text": "={{ $json.report\n  .replace(/&/g, '&amp;')\n  .replace(/</g, '&lt;')\n  .replace(/>/g, '&gt;') }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        672,
+        0
+      ],
+      "id": "9db31ad2-238f-410f-86b6-07ecb49009d3",
+      "name": "Send Manager Report",
+      "webhookId": "34ec9ff0-5a32-4082-bc3e-f0595ac1925c",
+      "credentials": {
+        "telegramApi": {
+          "id": "CU0K2ulPliWMxh4P",
+          "name": "ELITE Telegram Bot"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Set Report Period",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Report Period": {
+      "main": [
+        [
+          {
+            "node": "Call 'ELITE DETAILING — Analytics Engine'",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call 'ELITE DETAILING — Analytics Engine'": {
+      "main": [
+        [
+          {
+            "node": "Send Manager Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "timezone": "Asia/Novosibirsk",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  },
+  "versionId": "fb69e964-c2bf-4c2c-a617-6434db648642",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "d5a2651a2a0824d56fdd5e317080ab80371f6204f31f249457e6f6ba2258d0d3"
+  },
+  "nodeGroups": [],
+  "id": "jmYPV2IqhaHZdjJb",
+  "tags": []
+}

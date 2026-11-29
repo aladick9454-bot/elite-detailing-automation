@@ -1,0 +1,196 @@
+{
+  "name": "ELITE DETAILING — Analytics API",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "elite-analytics",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        0
+      ],
+      "id": "16c4599f-76fd-4021-8ec6-a1d2314d494f",
+      "name": "Webhook",
+      "webhookId": "0cd29b8c-2997-40b4-90d2-719779af5133",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "d8YHvYS7J5b5YlGg",
+          "name": "ELITE Analytics Auth"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst body = $input.first().json.body ?? {};\n\nconst period = String(\n  body.period ?? 'today'\n).trim().toLowerCase();\n\nconst allowed = [\n  'today',\n  'yesterday',\n  'week',\n  'last_week',\n  'month',\n  'last_month'\n];\n\nreturn [{\n  json: {\n    valid: allowed.includes(period),\n    period\n  }\n}];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        0
+      ],
+      "id": "9acee8da-d52b-4068-b5a2-2d50cf0500e9",
+      "name": "Normalize Analytics Request"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "39412475-4a7a-4fde-8e9a-880ebbebfda9",
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        448,
+        0
+      ],
+      "id": "f77aaf18-f31d-476b-8c87-35d388fee511",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "SKf0mrir713mIN3U",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/SKf0mrir713mIN3U",
+          "cachedResultName": "ELITE DETAILING — Analytics Engine"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "period": "={{ $json.period }}"
+          },
+          "matchingColumns": [
+            "period"
+          ],
+          "schema": [
+            {
+              "id": "period",
+              "displayName": "period",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        640,
+        -160
+      ],
+      "id": "acf0a8f6-8472-4344-9dfa-8f7e76da2eb3",
+      "name": "Call 'ELITE DETAILING — Analytics Engine'"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        864,
+        -160
+      ],
+      "id": "6c2ac430-1944-4385-bed3-d46ca08f6106",
+      "name": "Return Analytics"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Normalize Analytics Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Analytics Request": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Call 'ELITE DETAILING — Analytics Engine'",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call 'ELITE DETAILING — Analytics Engine'": {
+      "main": [
+        [
+          {
+            "node": "Return Analytics",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "a3245bb2-8e3f-46d5-9771-2e2fa7f025fa",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "d5a2651a2a0824d56fdd5e317080ab80371f6204f31f249457e6f6ba2258d0d3"
+  },
+  "nodeGroups": [],
+  "id": "ahmuyvtgvLpbflRF",
+  "tags": []
+}

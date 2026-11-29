@@ -1,0 +1,70 @@
+
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+
+  <meta name="viewport"
+        content="width=device-width, initial-scale=1">
+
+  <title>ELITE DETAILING — Analytics</title>
+
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+
+  <main class="dashboard">
+
+    <header class="header">
+      <div>
+        <span class="brand">ELITE DETAILING</span>
+        <h1>Бизнес-аналитика</h1>
+        <p>Панель управления показателями бизнеса</p>
+      </div>
+
+      <div class="controls">
+        <select id="period">
+          <option value="today">Сегодня</option>
+          <option value="yesterday">Вчера</option>
+          <option value="week">Эта неделя</option>
+          <option value="last_week">Прошлая неделя</option>
+          <option value="month" selected>Этот месяц</option>
+          <option value="last_month">Прошлый месяц</option>
+        </select>
+
+        <button id="refresh">Обновить</button>
+      </div>
+    </header>
+
+    <p id="status" role="status">Загрузка...</p>
+
+    <section class="metrics" id="metrics"></section>
+
+    <section class="charts">
+
+      <article class="panel">
+        <h2>Динамика выручки</h2>
+        <div id="revenue-chart"></div>
+      </article>
+
+      <article class="panel">
+        <h2>Популярные услуги</h2>
+        <div id="services-chart"></div>
+      </article>
+
+    </section>
+
+    <section class="panel">
+      <h2>Операционный отчёт</h2>
+      <pre id="report"></pre>
+    </section>
+
+    <footer>
+      ELITE DETAILING · Business Intelligence
+    </footer>
+
+  </main>
+
+</body>
+</html>

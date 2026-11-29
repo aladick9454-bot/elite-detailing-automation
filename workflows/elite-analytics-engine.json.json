@@ -1,0 +1,122 @@
+{
+  "name": "ELITE DETAILING — Analytics Engine",
+  "nodes": [
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "period"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        0
+      ],
+      "id": "80176cf6-52d8-48a9-8770-a97560e89609",
+      "name": "When Executed by Another Workflow"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst input = $input.first().json;\n\nconst period = String(\n  input.period ?? 'today'\n).trim().toLowerCase();\n\nconst allowed = [\n  'today',\n  'yesterday',\n  'week',\n  'last_week',\n  'month',\n  'last_month'\n];\n\nif (!allowed.includes(period)) {\n  throw new Error('Unsupported analytics period');\n}\n\nreturn [{\n  json: { period }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        0
+      ],
+      "id": "843799a4-0eba-4795-b292-91f2753a48d1",
+      "name": "Validate Period"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "\nWITH local_time AS (\n    SELECT NOW() AT TIME ZONE\n        'Asia/Novosibirsk' AS local_now\n),\n\nperiod AS (\n    SELECT\n        CASE $1::text\n\n            WHEN 'today'\n            THEN date_trunc('day', local_now)\n\n            WHEN 'yesterday'\n            THEN date_trunc('day', local_now)\n                 - INTERVAL '1 day'\n\n            WHEN 'week'\n            THEN date_trunc('week', local_now)\n\n            WHEN 'last_week'\n            THEN date_trunc('week', local_now)\n                 - INTERVAL '1 week'\n\n            WHEN 'month'\n            THEN date_trunc('month', local_now)\n\n            WHEN 'last_month'\n            THEN date_trunc('month', local_now)\n                 - INTERVAL '1 month'\n\n        END AS date_from,\n\n        CASE $1::text\n\n            WHEN 'yesterday'\n            THEN date_trunc('day', local_now)\n\n            WHEN 'last_week'\n            THEN date_trunc('week', local_now)\n\n            WHEN 'last_month'\n            THEN date_trunc('month', local_now)\n\n            ELSE local_now\n\n        END AS date_to\n\n    FROM local_time\n)\n\nSELECT elite_get_analytics(\n    date_from AT TIME ZONE 'Asia/Novosibirsk',\n    date_to AT TIME ZONE 'Asia/Novosibirsk'\n) AS analytics\n\nFROM period;\n",
+        "options": {
+          "queryReplacement": "={{ [$json.period] }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.7,
+      "position": [
+        448,
+        0
+      ],
+      "id": "622629c9-db57-4d6d-b99a-87a99d8710ca",
+      "name": "Get Business Analytics",
+      "credentials": {
+        "postgres": {
+          "id": "qxEXMyuVQ82u8Xrj",
+          "name": "ELITE PostgreSQL"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst a = $input.first().json.analytics;\n\nconst money = value =>\n  Number(value ?? 0).toLocaleString('ru-RU', {\n    maximumFractionDigits: 2\n  }) + ' ₽';\n\nconst date = value =>\n  new Intl.DateTimeFormat('ru-RU', {\n    timeZone: 'Asia/Novosibirsk',\n    dateStyle: 'short',\n    timeStyle: 'short'\n  }).format(new Date(value));\n\nconst services = (a.services ?? [])\n  .slice(0, 5)\n  .map((s, i) =>\n    `${i + 1}. ${s.service} — ${s.total}`\n  )\n  .join('\\n');\n\nconst cancelRate = Number(a.total_bookings) > 0\n  ? (\n      Number(a.cancelled_bookings) /\n      Number(a.total_bookings) * 100\n    ).toFixed(1)\n  : '0';\n\nconst report = [\n  '📊 ELITE DETAILING — ОТЧЁТ',\n  '',\n  `${date(a.period_from)} — ${date(a.period_to)}`,\n  '',\n  '💰 ФИНАНСЫ',\n  `Выручка: ${money(a.revenue)}`,\n  `Оплаченные заказы: ${a.paid_orders}`,\n  `Средний чек: ${money(a.average_check)}`,\n  '',\n  '👥 КЛИЕНТЫ',\n  `Всего заявок: ${a.total_leads}`,\n  `Конверсия: ${a.conversion_rate}%`,\n  `Новые клиенты: ${a.new_customers}`,\n  `Вернувшиеся клиенты: ${a.returning_customers}`,\n  '',\n  '📅 БРОНИРОВАНИЯ',\n  `Всего записей: ${a.total_bookings}`,\n  `Отменено: ${a.cancelled_bookings}`,\n  `Процент отмен: ${cancelRate}%`,\n  '',\n  '⭐ КАЧЕСТВО',\n  `Средняя оценка: ${a.average_rating ?? 'Нет отзывов'}`,\n  `Всего отзывов: ${a.total_reviews}`,\n  `Негативных отзывов: ${a.negative_reviews}`,\n  '',\n  '🏆 ПОПУЛЯРНЫЕ УСЛУГИ',\n  services || 'Нет данных',\n  '',\n  '🔔 АВТОМАТИЗАЦИЯ',\n  `Отправлено уведомлений: ${a.notifications_sent}`\n].join('\\n');\n\nreturn [{\n  json: {\n    analytics: a,\n    report\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        0
+      ],
+      "id": "a0a459c5-149c-4bb9-a3c4-41b8ef40c714",
+      "name": "Format Business Report"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Validate Period",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Period": {
+      "main": [
+        [
+          {
+            "node": "Get Business Analytics",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Business Analytics": {
+      "main": [
+        [
+          {
+            "node": "Format Business Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "984dd860-3a52-4e22-b798-1d2fb678fb3c",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "d5a2651a2a0824d56fdd5e317080ab80371f6204f31f249457e6f6ba2258d0d3"
+  },
+  "nodeGroups": [],
+  "id": "SKf0mrir713mIN3U",
+  "tags": []
+}
